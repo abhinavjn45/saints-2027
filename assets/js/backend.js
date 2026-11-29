@@ -364,7 +364,7 @@
       ul.innerHTML = '';
       const mobile = ul.dataset.tracksMenu === 'mobile';
       tracks.forEach(t => {
-        const li = el('li'); const a = el('a'); a.href = 'track.html?track=' + encodeURIComponent(t.id);
+        const li = el('li'); const a = el('a'); a.href = '/track?track=' + encodeURIComponent(t.id);
         if (mobile) { a.className = 'm-sublink'; a.textContent = t.title + (t.theme ? ': ' + t.theme : ''); }
         else {
           a.className = 'dropdown-link';
@@ -382,7 +382,7 @@
     if (!grid || !n) return;
     grid.innerHTML = '';
     tracks.forEach((t, i) => {
-      const a = el('a', 'track'); a.href = 'track.html?track=' + encodeURIComponent(t.id);
+      const a = el('a', 'track'); a.href = '/track?track=' + encodeURIComponent(t.id);
       a.setAttribute('data-reveal', ''); a.style.setProperty('--d', i * 80 + 'ms');
       a.appendChild(el('span', 'track-no', pad2(Number(t.id) || t.id)));
       a.appendChild(el('h3', null, t.title));
@@ -395,11 +395,41 @@
     reveal(grid); show(grid.closest('section'));
   }
 
-  // track.html?track=N → speakers + schedule for that track
+  // /track?track=N → speakers + schedule for that track
+  // Filled head-and-shoulders, cropped at the bottom edge like a portrait.
+  function avatar() {
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 88 88'); svg.setAttribute('class', 'speaker-avatar'); svg.setAttribute('aria-hidden', 'true');
+    const head = document.createElementNS(NS, 'circle');
+    head.setAttribute('cx', '44'); head.setAttribute('cy', '35'); head.setAttribute('r', '16');
+    const body = document.createElementNS(NS, 'path');
+    body.setAttribute('d', 'M8 92c0-21 16-35 36-35s36 14 36 35z');
+    svg.append(head, body);
+    return svg;
+  }
+  // Photos served from this site until they are uploaded to Cloudinary. A photo set in the sheet always wins.
+  const LOCAL_PHOTOS = [
+    [/ribeiro/i, 'assets/images/speakers/vinay-j-ribeiro.jpg'],
+    [/maidin/i, 'assets/images/speakers/siti-sarah-maidin.jpg'],
+    [/rathore/i, 'assets/images/speakers/vijay-singh-rathore.jpg'],
+    [/sprick/i, 'assets/images/speakers/barbara-sprick.jpg']
+  ];
+  const localPhoto = s => (LOCAL_PHOTOS.find(p => p[0].test(s.speaker_fullname || '')) || [])[1] || '';
   function speakerCard(s) {
     const card = el('article', 'speaker');
     const ph = el('div', 'speaker-photo');
-    if (isHttp(s.speaker_image)) ph.appendChild(photo(s.speaker_image, 160, s.speaker_fullname));
+    const placeholder = () => { ph.classList.add('no-photo'); ph.textContent = ''; ph.appendChild(avatar()); };
+    // Sheet photo first; if it is missing or fails to load (e.g. an expired link), the local copy, then the placeholder.
+    const urls = [isHttp(s.speaker_image) ? s.speaker_image : '', localPhoto(s)].filter(Boolean);
+    const tryNext = () => {
+      const u = urls.shift();
+      if (!u) { placeholder(); return; }
+      const img = photo(u, 160, s.speaker_fullname);
+      img.onerror = tryNext;
+      ph.textContent = ''; ph.appendChild(img);
+    };
+    tryNext();
     const txt = el('div', 'speaker-text');
     txt.append(el('h4', 'speaker-name', s.speaker_fullname), el('p', 'speaker-aff', s.speaker_affiliation));
     card.append(ph, txt);
@@ -417,7 +447,7 @@
     set('title', t.title); set('theme', t.theme); set('crumb', t.title);
     document.title = t.title + (t.theme ? ': ' + t.theme : '') + ' | ' + (OPT.site_fullname || 'SAINTS 2027');
     // each track is its own indexable page: give it its own canonical URL and social/search text
-    const url = 'https://saints.christuniversity.in/track.html?track=' + encodeURIComponent(t.id);
+    const url = 'https://saints.christuniversity.in/track?track=' + encodeURIComponent(t.id);
     const desc = t.title + (t.theme ? ': ' + t.theme + '. ' : '. ') + 'Speakers and schedule for this ' + (OPT.site_fullname || 'SAINTS 2027') + ' track.';
     const setHead = (sel, make, attr, val) => { let n = $(sel); if (!n) { n = make(); document.head.appendChild(n); } n.setAttribute(attr, val); };
     const mk = (tag, a, v) => () => { const n = document.createElement(tag); n.setAttribute(a, v); return n; };
@@ -454,7 +484,7 @@
     // other tracks
     const obox = $('[data-tp="others"]'); obox.innerHTML = '';
     tracks.filter(x => x.id !== t.id).forEach(x => {
-      const a = el('a', 'track'); a.href = 'track.html?track=' + encodeURIComponent(x.id);
+      const a = el('a', 'track'); a.href = '/track?track=' + encodeURIComponent(x.id);
       a.appendChild(el('span', 'track-no', pad2(Number(x.id) || x.id)));
       a.appendChild(el('h3', null, x.title));
       if (x.theme) a.appendChild(el('p', null, x.theme));
@@ -505,7 +535,25 @@
     reveal(box); show(box.closest('section'));
   }
 
-  // organizing_committee (committee.html) — grouped by role in sheet order
+  // Members whose photo is shot on a plain white background get a faint tile behind it (.cm-tint),
+  // whether the photo comes from the sheet or from this site.
+  const TINTED_MEMBERS = [/jobi/i, /sabu/i, /viju/i];
+  const isTinted = m => TINTED_MEMBERS.some(re => re.test(m.member_fullname || ''));
+  // Committee photos served from this site until they are added to the sheet. A photo set in the sheet always wins.
+  const LOCAL_MEMBER_PHOTOS = [
+    [/jobi/i, 'assets/images/committee/jobi-xavier.jpg'],
+    [/sabu/i, 'assets/images/committee/sabu-thomas.jpg'],
+    [/manoj/i, 'assets/images/committee/manoj-b.jpg'],
+    [/sunaja/i, 'assets/images/committee/sunaja-devi.jpg'],
+    [/smita/i, 'assets/images/committee/smita-nagouda.jpg'],
+    [/rupali/i, 'assets/images/committee/rupali-wagh.jpg'],
+    [/nimitha/i, 'assets/images/committee/nimitha-john.jpg'],
+    [/nainesh/i, 'assets/images/committee/nainesh-patel.jpg'],
+    [/rajesh\s+kanna/i, 'assets/images/committee/rajesh-kanna.jpg']
+  ];
+  const localMemberPhoto = m => (LOCAL_MEMBER_PHOTOS.find(p => p[0].test(m.member_fullname || '')) || [])[1] || '';
+
+  // organizing_committee (/committee) — grouped by role in sheet order
   function renderCommittee() {
     const box = $('[data-sheet="organizing_committee"]');
     const rows = D.organizing_committee || [];
@@ -519,7 +567,19 @@
       const ul = el('ul', 'cm-list');
       members.forEach(m => {
         const li = el('li', 'cm-member');
-        if (isHttp(m.member_image)) li.appendChild(photo(m.member_image, 160, m.member_fullname));
+        // Sheet photo first; if it is missing or fails to load, the local copy; otherwise no photo, as before.
+        const urls = [isHttp(m.member_image) ? m.member_image : '', localMemberPhoto(m)].filter(Boolean);
+        let img = null;
+        const tryNext = () => {
+          const u = urls.shift();
+          if (img) { img.remove(); img = null; }
+          li.classList.toggle('cm-tint', !!u && isTinted(m));
+          if (!u) return;
+          img = photo(u, 160, m.member_fullname);
+          img.onerror = tryNext;
+          li.insertBefore(img, li.firstChild);
+        };
+        tryNext();
         const t = el('div'); t.appendChild(el('p', 'cm-name', m.member_fullname));
         if (m.member_designation) t.appendChild(el('p', 'cm-desig', m.member_designation));
         li.appendChild(t); ul.appendChild(li);

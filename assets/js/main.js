@@ -5,6 +5,17 @@
 
 document.addEventListener('DOMContentLoaded', () => {
 
+  if (location.pathname === '/') {
+    const clearSectionHash = () => {
+      if (!document.getElementById(location.hash.slice(1))) return;
+      history.replaceState(history.state, '', '/' + location.search);
+    };
+
+    // Let the browser scroll to the anchor before cleaning up the address bar.
+    requestAnimationFrame(clearSectionHash);
+    window.addEventListener('hashchange', clearSectionHash);
+  }
+
   const root      = document.documentElement;
   const header    = document.getElementById('main-header');
   const headerTop = document.getElementById('header-top');
@@ -103,7 +114,8 @@ document.addEventListener('DOMContentLoaded', () => {
       entries.forEach(entry => {
         if (!entry.isIntersecting) return;
         const id = entry.target.id;
-        const match = document.querySelector('a.nav-link[href="#' + id + '"]');
+        const href = id === 'hero' ? '/' : '#' + id;
+        const match = document.querySelector('a.nav-link[href="' + href + '"]');
         if (!match) return;
         navLinks.forEach(l => l.classList.remove('active'));
         match.classList.add('active');
